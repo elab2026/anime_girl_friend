@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import Settings
 from app.db.session import create_db_engine
+from app.schemas.errors import ErrorDetail, ErrorResponse
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get(
         "/health",
         response_model=HealthResponse,
-        responses={503: {"description": "Database unavailable"}},
+        responses={503: {"model": ErrorResponse, "description": "Database unavailable"}},
     )
     def health(request: Request) -> HealthResponse | JSONResponse:
         try:
@@ -40,16 +41,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 connection.exec_driver_sql("SELECT count(*) FROM sqlite_master").scalar_one()
         except SQLAlchemyError:
             logger.exception("Database health check failed")
-            return JSONResponse(
-                status_code=503,
-                content={
-                    "error": {
-                        "code": "DB_UNAVAILABLE",
-                        "message": "Không thể kết nối cơ sở dữ liệu.",
-                        "field": None,
-                    }
-                },
+            body = ErrorResponse(
+                error=ErrorDetail(
+                    code="DB_UNAVAILABLE", message="Không thể kết nối cơ sở dữ liệu."
+                )
             )
+            return JSONResponse(status_code=503, content=body.model_dump())
         return HealthResponse(status="ok")
 
     return app

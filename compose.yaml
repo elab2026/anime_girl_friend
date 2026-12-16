@@ -9,10 +9,15 @@ services:
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     volumes:
-      - ./backend/data:/app/data
+      # Named volume, not a host bind mount: SQLite WAL needs shared memory (the -shm file),
+      # which Docker Desktop bind mounts from Windows/Mac do not support reliably.
+      - backend_data:/app/data
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
       interval: 10s
       timeout: 5s
       retries: 3
       start_period: 5s
+
+volumes:
+  backend_data:

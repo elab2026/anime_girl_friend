@@ -3,10 +3,14 @@ from pathlib import Path
 
 import pytest
 from alembic import command
+from alembic.autogenerate import compare_metadata
 from alembic.config import Config
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from httpx import ASGITransport, AsyncClient
 
-from app.core.config import Settings
+from app.core.config import BACKEND_DIR, Settings
+from app.db.base import Base
 from app.db.session import create_db_engine
 from app.main import create_app
 
@@ -30,6 +34,33 @@ def test_migrations_can_run_twice(database):
         assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         connection.close()
+
+    head = ScriptDirectory.from_config(config).get_current_head()
+    engine = create_db_engine(Settings().database_url)
+    try:
+        with engine.connect() as connection:
+            context = MigrationContext.configure(connection)
+            assert context.get_current_revision() == head
+            # Models declared on Base but missing from a migration show up here.
+            assert compare_metadata(context, Base.metadata) == []
+    finally:
+        engine.dispose()
+
+
+def test_relative_database_url_resolves_from_backend_dir(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///./data/cafe.db")
+    expected = (BACKEND_DIR / "data" / "cafe.db").resolve().as_posix()
+    assert Settings().database_url == f"sqlite:///{expected}"
+
+
+def test_engine_accepts_explicit_pysqlite_driver(database):
+    engine = create_db_engine(f"sqlite+pysqlite:///{database.as_posix()}")
+    try:
+        with engine.connect() as connection:
+            assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar() == 1
+    finally:
+        engine.dispose()
 
 
 def test_sqlite_pragmas_on_separate_connections(database):
@@ -58,7 +89,10 @@ async def test_health_and_openapi(client, database):
     assert response.json() == {"status": "ok"}
     assert database.is_file()
     schema = (await client.get("/openapi.json")).json()
-    assert "503" in schema["paths"]["/health"]["get"]["responses"]
+    error_response = schema["paths"]["/health"]["get"]["responses"]["503"]
+    assert error_response["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ErrorResponse"
+    }
 
 
 @pytest.mark.anyio

@@ -18,3 +18,6 @@ __pycache__/
 /backend/storage/uploads/*
 /backend/storage/tts_cache/*
 !.gitkeep
+
+# Local CodeGraph index
+.codegraph/

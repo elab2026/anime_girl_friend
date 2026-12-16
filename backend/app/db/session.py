@@ -7,7 +7,8 @@ from sqlalchemy.engine import make_url
 
 def create_db_engine(database_url: str) -> Engine:
     url = make_url(database_url)
-    if url.drivername != "sqlite" or not url.database or url.database == ":memory:":
+    # get_backend_name() accepts both "sqlite" and "sqlite+pysqlite".
+    if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
         raise ValueError("DATABASE_URL must point to a SQLite file")
 
     Path(url.database).parent.mkdir(parents=True, exist_ok=True)
