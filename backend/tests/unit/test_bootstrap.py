@@ -1,5 +1,6 @@
 import sqlite3
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from alembic import command
@@ -102,3 +103,57 @@ async def test_health_reports_unreadable_database(client, database):
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "DB_UNAVAILABLE"
     assert str(database) not in response.text
+
+
+@pytest.mark.anyio
+async def test_health_reports_unmigrated_database(client, database):
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        connection.execute("INSERT INTO alembic_version VALUES ('not_the_head')")
+        connection.commit()
+    finally:
+        connection.close()
+
+    response = await client.get("/health")
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "DB_NOT_MIGRATED"
+
+
+@pytest.mark.anyio
+async def test_not_found_and_method_not_allowed_use_error_format(client):
+    response = await client.get("/does-not-exist")
+    assert response.status_code == 404
+    assert response.json() == {
+        "error": {"code": "NOT_FOUND", "message": "Không tìm thấy tài nguyên.", "field": None}
+    }
+
+    response = await client.post("/health")
+    assert response.status_code == 405
+    assert response.json()["error"]["code"] == "METHOD_NOT_ALLOWED"
+    assert response.headers["allow"] == "GET"
+
+
+@pytest.mark.anyio
+async def test_validation_error_uses_error_format(database):
+    app = create_app()
+
+    @app.get("/items/{item_id}")
+    def read_item(item_id: int, size: Literal["S", "M", "L"] = "M") -> dict:
+        return {"item_id": item_id, "size": size}
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+            response = await http.get("/items/1", params={"size": "XL"})
+            schema = (await http.get("/openapi.json")).json()
+
+    assert response.status_code == 422
+    assert response.json()["error"] == {
+        "code": "VALIDATION_ERROR",
+        "message": "Dữ liệu không hợp lệ.",
+        "field": "size",
+    }
+    error_response = schema["paths"]["/items/{item_id}"]["get"]["responses"]["422"]
+    assert error_response["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ErrorResponse"
+    }
