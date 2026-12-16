@@ -1,0 +1,23 @@
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# SQLite and generated media
+/backend/data/*
+*.db
+*.db-*
+/backend/storage/uploads/*
+/backend/storage/tts_cache/*
+!.gitkeep
+
+# Local CodeGraph index
+.codegraph/
