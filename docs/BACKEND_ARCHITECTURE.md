@@ -46,19 +46,21 @@ Mỗi thao tác dùng một SQLAlchemy Session và một giao dịch ngắn. `Ca
 
 Đóng giao dịch trước khi chờ phản hồi từ dịch vụ AI. Nếu một câu gọi nhiều món gặp lỗi giữa chừng, tool đọc lại giỏ để báo chính xác món đã thêm.
 
+<a id="docker"></a>
+
 ## Chạy bằng Docker Compose
 
 | Thành phần | Thiết kế cho môi trường phát triển |
 | --- | --- |
 | Ứng dụng | Một service `backend` chạy Python 3.12, FastAPI và Uvicorn với một worker. Dùng uv và lockfile để cài đúng phiên bản. |
 | Cấu hình | `compose.yaml` tại gốc repo, Dockerfile trong `infra/docker/`, mã ứng dụng trong `backend/`. |
-| Dữ liệu | Bind mount `./backend/data:/app/data`. SQLAlchemy dùng `sqlite:////app/data/cafe.db` bên trong container. |
+| Dữ liệu | Named volume `backend_data` gắn vào `/app/data`. SQLAlchemy dùng `sqlite:////app/data/cafe.db` bên trong container. Không dùng bind mount vì chế độ WAL cần file bộ nhớ chia sẻ `-shm`, thứ mà bind mount của Docker Desktop trên Windows và macOS không hỗ trợ ổn định. Container chạy với UID 1000 và là chủ của `/app/data`. DB không xuất hiện trong thư mục repo; muốn xem thì chép ra bằng `docker compose cp backend:/app/data/cafe.db ./cafe-docker.db`, muốn xóa sạch thì chạy `docker compose down -v`. |
 | Khởi động | Mục tiêu là `docker compose up --build` tại gốc repo. Chạy `alembic upgrade head`, sau đó seed khi bật chế độ dữ liệu mẫu, cuối cùng mới chạy server. Dừng nếu migration lỗi. |
-| Kiểm tra | Sau khi khởi động backend, mở Swagger tại `http://localhost:8000/docs`. `GET /health` kiểm tra server và khả năng đọc DB. |
+| Kiểm tra | Sau khi khởi động backend, mở Swagger tại `http://localhost:8000/docs`. `GET /health` trả 503 `DB_UNAVAILABLE` nếu không đọc được DB và 503 `DB_NOT_MIGRATED` nếu revision trong DB khác revision mới nhất của Alembic. |
 
 ## Kiểm tra trước khi tích hợp
 
-- **Khởi động** trên thư mục dữ liệu trống, tạo giỏ rồi tạo lại container. Phiên còn hạn phải đọc được đúng giỏ và số món mẫu không tăng.
+- **Khởi động** trên volume trống (sau `docker compose down -v`), tạo giỏ rồi tạo lại container. Phiên còn hạn phải đọc được đúng giỏ và số món mẫu không tăng.
 - **Kiểm thử nghiệp vụ** bằng pytest với file SQLite tạm cho từng test. Kiểm tra hai phiên cùng bàn, hai thao tác thêm đồng thời, giá topping và rollback khi có lỗi.
 - **Kiểm thử HTTP** bằng HTTPX theo [kịch bản đặt món](API_CONTRACT.md). Chạy khi tắt AI và đối chiếu JSON thực tế với ví dụ dùng cho frontend.
 
