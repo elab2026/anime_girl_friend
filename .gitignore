@@ -1,0 +1,9 @@
+infra/ai-gateway/.env
+infra/ai-gateway/.docker-config/
+__pycache__/
+*.pyc
+backend/.env
+backend/storage/uploads/*
+backend/storage/tts_cache/*
+!backend/storage/uploads/.gitkeep
+!backend/storage/tts_cache/.gitkeep
