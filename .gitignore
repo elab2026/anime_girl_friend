@@ -19,5 +19,9 @@ __pycache__/
 /backend/storage/tts_cache/*
 !.gitkeep
 
+# AI gateway local secrets
+infra/ai-gateway/.env
+infra/ai-gateway/.docker-config/
+
 # Local CodeGraph index
 .codegraph/
